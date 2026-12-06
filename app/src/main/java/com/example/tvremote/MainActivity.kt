@@ -195,7 +195,13 @@ fun TvRemoteScreen(
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            ) {Text(
+    text = "TV Remote • by Fendy",
+    color = Color.White,
+    fontSize = 18.sp,
+    fontWeight = FontWeight.Bold
+)
+Spacer(modifier = Modifier.height(8.dp))
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = mode == ConnectionMode.WIFI,
