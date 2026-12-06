@@ -85,7 +85,7 @@ class SamsungTvRemoteManager(context: Context) {
                 val msg = (
                     "M-SEARCH * HTTP/1.1\r\n" +
                         "HOST: 239.255.255.250:1900\r\n" +
-                        "MAN: "ssdp:discover"\r\n" +
+                        "MAN: \"ssdp:discover\"\r\n" +
                         "MX: 2\r\n" +
                         "ST: urn:samsung.com:device:RemoteControlReceiver:1\r\n\r\n"
                     ).toByteArray()
