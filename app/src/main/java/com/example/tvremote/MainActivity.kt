@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.FastForward
@@ -50,15 +49,12 @@ import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -69,7 +65,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,6 +109,11 @@ class MainActivity : ComponentActivity() {
                 TvRemoteScreen(btManager = btManager, wifiManager = wifiManager)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        wifiManager.autoReconnectIfSaved()
     }
 
     override fun onDestroy() {
@@ -165,6 +166,10 @@ fun TvRemoteScreen(
         }
     }
 
+    LaunchedEffect(Unit) {
+        wifiManager.autoReconnectIfSaved()
+    }
+
     val sendKey: (RemoteKey) -> Unit = { key ->
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         when (mode) {
@@ -187,17 +192,10 @@ fun TvRemoteScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Header & Mode Switcher
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
-            ) {Text(
-    text = "TV Remote • by Affendy",
-    color = Color.White,
-    fontSize = 18.sp,
-    fontWeight = FontWeight.Bold
-)
-Spacer(modifier = Modifier.height(8.dp))
+            ) {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = mode == ConnectionMode.WIFI,
@@ -272,7 +270,6 @@ Spacer(modifier = Modifier.height(8.dp))
                 }
             }
 
-            // Top Action Row: Power, Input, Mute
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
@@ -295,7 +292,6 @@ Spacer(modifier = Modifier.height(8.dp))
                 )
             }
 
-            // Circular D-Pad
             Box(
                 modifier = Modifier
                     .size(220.dp)
@@ -352,7 +348,6 @@ Spacer(modifier = Modifier.height(8.dp))
                 }
             }
 
-            // Navigation Row: Back, Home, Menu
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
@@ -362,7 +357,6 @@ Spacer(modifier = Modifier.height(8.dp))
                 RoundRemoteButton(Icons.Default.Menu, "Menu") { sendKey(RemoteKey.MENU) }
             }
 
-            // Volume & Channel Rockers + Keyboard
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -387,7 +381,6 @@ Spacer(modifier = Modifier.height(8.dp))
                 )
             }
 
-            // Media Controls
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -409,7 +402,6 @@ Spacer(modifier = Modifier.height(8.dp))
         }
     }
 
-    // Device Connection Dialog
     if (showConnectSheet) {
         AlertDialog(
             onDismissRequest = { showConnectSheet = false },
@@ -467,10 +459,23 @@ Spacer(modifier = Modifier.height(8.dp))
                     } else {
                         Button(
                             onClick = {
-                                val discoverable = Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).apply {
-                                    putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120)
+                                val hasAdv = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.BLUETOOTH_ADVERTISE
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                } else true
+
+                                if (hasAdv) {
+                                    try {
+                                        val discoverable = Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).apply {
+                                            putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 120)
+                                        }
+                                        context.startActivity(discoverable)
+                                    } catch (_: Exception) {}
+                                } else {
+                                    permLauncher.launch(btPerms)
                                 }
-                                context.startActivity(discoverable)
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -514,7 +519,6 @@ Spacer(modifier = Modifier.height(8.dp))
         )
     }
 
-    // Wi-Fi 6-Char Pairing Code Dialog
     if (wifiState.isPairingRequired) {
         AlertDialog(
             onDismissRequest = { wifiManager.disconnect() },
@@ -545,7 +549,6 @@ Spacer(modifier = Modifier.height(8.dp))
         )
     }
 
-    // Keyboard Input Dialog
     if (showKeyboardDialog) {
         AlertDialog(
             onDismissRequest = { showKeyboardDialog = false },
