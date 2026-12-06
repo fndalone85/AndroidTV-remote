@@ -85,18 +85,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.tvremote.bluetooth.BluetoothHidManager
+import com.example.tvremote.samsung.SamsungTvRemoteManager
 import com.example.tvremote.wifi.WifiTvRemoteManager
 
-enum class ConnectionMode { WIFI, BLUETOOTH }
+enum class ConnectionMode { ANDROID_WIFI, SAMSUNG_WIFI, BLUETOOTH }
 
 class MainActivity : ComponentActivity() {
     private lateinit var btManager: BluetoothHidManager
     private lateinit var wifiManager: WifiTvRemoteManager
+    private lateinit var samsungManager: SamsungTvRemoteManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         btManager = BluetoothHidManager(this)
         wifiManager = WifiTvRemoteManager(this)
+        samsungManager = SamsungTvRemoteManager(this)
 
         setContent {
             MaterialTheme(
@@ -106,7 +109,11 @@ class MainActivity : ComponentActivity() {
                     primary = Color(0xFF3B82F6)
                 )
             ) {
-                TvRemoteScreen(btManager = btManager, wifiManager = wifiManager)
+                TvRemoteScreen(
+                    btManager = btManager,
+                    wifiManager = wifiManager,
+                    samsungManager = samsungManager
+                )
             }
         }
     }
@@ -114,6 +121,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         wifiManager.autoReconnectIfSaved()
+        samsungManager.autoReconnectIfSaved()
     }
 
     override fun onDestroy() {
@@ -121,6 +129,7 @@ class MainActivity : ComponentActivity() {
         btManager.stop()
         wifiManager.disconnect()
         wifiManager.stopDiscovery()
+        samsungManager.disconnect()
     }
 }
 
@@ -128,12 +137,13 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun TvRemoteScreen(
     btManager: BluetoothHidManager,
-    wifiManager: WifiTvRemoteManager
+    wifiManager: WifiTvRemoteManager,
+    samsungManager: SamsungTvRemoteManager
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
-    var mode by remember { mutableStateOf(ConnectionMode.WIFI) }
+    var mode by remember { mutableStateOf(ConnectionMode.ANDROID_WIFI) }
     var showConnectSheet by remember { mutableStateOf(false) }
     var showKeyboardDialog by remember { mutableStateOf(false) }
     var manualIp by remember { mutableStateOf("") }
@@ -142,6 +152,7 @@ fun TvRemoteScreen(
 
     val btState by btManager.state.collectAsState()
     val wifiState by wifiManager.state.collectAsState()
+    val samsungState by samsungManager.state.collectAsState()
 
     val btPerms = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -168,18 +179,28 @@ fun TvRemoteScreen(
 
     LaunchedEffect(Unit) {
         wifiManager.autoReconnectIfSaved()
+        samsungManager.autoReconnectIfSaved()
     }
 
     val sendKey: (RemoteKey) -> Unit = { key ->
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         when (mode) {
-            ConnectionMode.WIFI -> wifiManager.sendKey(key)
+            ConnectionMode.ANDROID_WIFI -> wifiManager.sendKey(key)
+            ConnectionMode.SAMSUNG_WIFI -> samsungManager.sendKey(key)
             ConnectionMode.BLUETOOTH -> btManager.sendKey(key)
         }
     }
 
-    val isConnected = if (mode == ConnectionMode.WIFI) wifiState.isConnected else btState.isConnected
-    val statusText = if (mode == ConnectionMode.WIFI) wifiState.statusMessage else btState.statusMessage
+    val isConnected = when (mode) {
+        ConnectionMode.ANDROID_WIFI -> wifiState.isConnected
+        ConnectionMode.SAMSUNG_WIFI -> samsungState.isConnected
+        ConnectionMode.BLUETOOTH -> btState.isConnected
+    }
+    val statusText = when (mode) {
+        ConnectionMode.ANDROID_WIFI -> wifiState.statusMessage
+        ConnectionMode.SAMSUNG_WIFI -> samsungState.statusMessage
+        ConnectionMode.BLUETOOTH -> btState.statusMessage
+    }
 
     Scaffold(
         containerColor = Color(0xFF0F1115)
@@ -195,21 +216,31 @@ fun TvRemoteScreen(
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
-            ) {Text(
-    text = "TV Remote • by Fendy",
-    color = Color.White,
-    fontSize = 18.sp,
-    fontWeight = FontWeight.Bold
-)
-Spacer(modifier = Modifier.height(8.dp))
+            ) {
+                Text(
+                    text = "Fendy TV Remote",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
-                        selected = mode == ConnectionMode.WIFI,
-                        onClick = { mode = ConnectionMode.WIFI },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        icon = { Icon(Icons.Default.Wifi, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        selected = mode == ConnectionMode.ANDROID_WIFI,
+                        onClick = { mode = ConnectionMode.ANDROID_WIFI },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                        icon = { Icon(Icons.Default.Wifi, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     ) {
-                        Text("Wi-Fi")
+                        Text("Android", maxLines = 1, fontSize = 12.sp)
+                    }
+                    SegmentedButton(
+                        selected = mode == ConnectionMode.SAMSUNG_WIFI,
+                        onClick = { mode = ConnectionMode.SAMSUNG_WIFI },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                        icon = { Icon(Icons.Default.Tv, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    ) {
+                        Text("Samsung", maxLines = 1, fontSize = 12.sp)
                     }
                     SegmentedButton(
                         selected = mode == ConnectionMode.BLUETOOTH,
@@ -220,10 +251,10 @@ Spacer(modifier = Modifier.height(8.dp))
                             }
                             if (hasPerms) btManager.start() else permLauncher.launch(btPerms)
                         },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        icon = { Icon(Icons.Default.Bluetooth, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                        shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                        icon = { Icon(Icons.Default.Bluetooth, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     ) {
-                        Text("Bluetooth")
+                        Text("BT", maxLines = 1, fontSize = 12.sp)
                     }
                 }
 
@@ -235,12 +266,15 @@ Spacer(modifier = Modifier.height(8.dp))
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            if (mode == ConnectionMode.WIFI) wifiManager.startDiscovery()
-                            else {
-                                val hasPerms = btPerms.all {
-                                    ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+                            when (mode) {
+                                ConnectionMode.ANDROID_WIFI -> wifiManager.startDiscovery()
+                                ConnectionMode.SAMSUNG_WIFI -> samsungManager.startDiscovery()
+                                ConnectionMode.BLUETOOTH -> {
+                                    val hasPerms = btPerms.all {
+                                        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+                                    }
+                                    if (hasPerms) btManager.start() else permLauncher.launch(btPerms)
                                 }
-                                if (hasPerms) btManager.start() else permLauncher.launch(btPerms)
                             }
                             showConnectSheet = true
                         }
@@ -300,7 +334,7 @@ Spacer(modifier = Modifier.height(8.dp))
 
             Box(
                 modifier = Modifier
-                    .size(220.dp)
+                    .size(216.dp)
                     .clip(CircleShape)
                     .background(Color(0xFF1A1E26)),
                 contentAlignment = Alignment.Center
@@ -344,7 +378,7 @@ Spacer(modifier = Modifier.height(8.dp))
 
                 Box(
                     modifier = Modifier
-                        .size(82.dp)
+                        .size(80.dp)
                         .clip(CircleShape)
                         .background(Color(0xFF2B3240))
                         .clickable { sendKey(RemoteKey.DPAD_CENTER) },
@@ -411,10 +445,18 @@ Spacer(modifier = Modifier.height(8.dp))
     if (showConnectSheet) {
         AlertDialog(
             onDismissRequest = { showConnectSheet = false },
-            title = { Text(if (mode == ConnectionMode.WIFI) "Connect via Wi-Fi" else "Connect via Bluetooth") },
+            title = {
+                Text(
+                    when (mode) {
+                        ConnectionMode.ANDROID_WIFI -> "Connect Android TV (Wi-Fi)"
+                        ConnectionMode.SAMSUNG_WIFI -> "Connect Samsung TV (Wi-Fi)"
+                        ConnectionMode.BLUETOOTH -> "Connect via Bluetooth"
+                    }
+                )
+            },
             text = {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    if (mode == ConnectionMode.WIFI) {
+                    if (mode == ConnectionMode.ANDROID_WIFI || mode == ConnectionMode.SAMSUNG_WIFI) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
                                 value = manualIp,
@@ -426,7 +468,12 @@ Spacer(modifier = Modifier.height(8.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(onClick = {
                                 if (manualIp.isNotBlank()) {
-                                    wifiManager.connectToTv(manualIp.trim())
+                                    val ip = manualIp.trim()
+                                    if (mode == ConnectionMode.ANDROID_WIFI) {
+                                        wifiManager.connectToTv(ip)
+                                    } else {
+                                        samsungManager.connect(ip)
+                                    }
                                     showConnectSheet = false
                                 }
                             }) {
@@ -437,26 +484,53 @@ Spacer(modifier = Modifier.height(8.dp))
                         Text("Discovered TVs", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         Spacer(modifier = Modifier.height(6.dp))
                         LazyColumn(modifier = Modifier.height(160.dp)) {
-                            items(wifiState.discoveredTvs) { tv ->
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp)
-                                        .clickable {
-                                            wifiManager.connectToTv(tv.host, tv.name)
-                                            showConnectSheet = false
-                                        },
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF252A34))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                            if (mode == ConnectionMode.ANDROID_WIFI) {
+                                items(wifiState.discoveredTvs) { tv ->
+                                    Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 4.dp)
+                                            .clickable {
+                                                wifiManager.connectToTv(tv.host, tv.name)
+                                                showConnectSheet = false
+                                            },
+                                        colors = CardDefaults.cardColors(containerColor = Color(0xFF252A34))
                                     ) {
-                                        Icon(Icons.Default.Tv, contentDescription = null)
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column {
-                                            Text(tv.name, fontWeight = FontWeight.Medium)
-                                            Text(tv.host, fontSize = 12.sp, color = Color.Gray)
+                                        Row(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Default.Tv, contentDescription = null)
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Column {
+                                                Text(tv.name, fontWeight = FontWeight.Medium)
+                                                Text(tv.host, fontSize = 12.sp, color = Color.Gray)
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                items(samsungState.discoveredTvs) { tv ->
+                                    Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 4.dp)
+                                            .clickable {
+                                                samsungManager.connect(tv.host, tv.name)
+                                                showConnectSheet = false
+                                            },
+                                        colors = CardDefaults.cardColors(containerColor = Color(0xFF252A34))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Default.Tv, contentDescription = null)
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Column {
+                                                Text(tv.name, fontWeight = FontWeight.Medium)
+                                                Text(tv.host, fontSize = 12.sp, color = Color.Gray)
+                                            }
                                         }
                                     }
                                 }
@@ -570,7 +644,8 @@ Spacer(modifier = Modifier.height(8.dp))
             confirmButton = {
                 Button(onClick = {
                     when (mode) {
-                        ConnectionMode.WIFI -> wifiManager.sendText(textToSend)
+                        ConnectionMode.ANDROID_WIFI -> wifiManager.sendText(textToSend)
+                        ConnectionMode.SAMSUNG_WIFI -> samsungManager.sendText(textToSend)
                         ConnectionMode.BLUETOOTH -> btManager.sendText(textToSend)
                     }
                     textToSend = ""
