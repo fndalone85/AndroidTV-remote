@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.tvremote"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     buildTypes {
@@ -59,4 +59,5 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
