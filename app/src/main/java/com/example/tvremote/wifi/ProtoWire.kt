@@ -4,9 +4,6 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 
-/**
- * Minimal Protobuf wire-format encoder/decoder for Android TV Remote Protocol v2.
- */
 object ProtoWire {
 
     fun writeVarint(out: ByteArrayOutputStream, value: Long) {
@@ -69,9 +66,6 @@ object ProtoWire {
         return buf
     }
 
-    /**
-     * Parses top-level protobuf fields into a list of (fieldNumber, wireType, rawBytesOrVarint).
-     */
     fun parseFields(data: ByteArray): Map<Int, List<Pair<Int, Any>>> {
         val result = mutableMapOf<Int, MutableList<Pair<Int, Any>>>()
         var idx = 0
